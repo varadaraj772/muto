@@ -5,19 +5,29 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import android.content.Intent
 import io.github.varadaraj772.muto.core.AppContainer
 import io.github.varadaraj772.muto.modules.firewall.domain.AppliedState
 import io.github.varadaraj772.muto.modules.firewall.domain.EngineConnection
+import io.github.varadaraj772.muto.modules.firewall.domain.FailureKind
 import io.github.varadaraj772.muto.modules.firewall.domain.FirewallApp
 import io.github.varadaraj772.muto.modules.firewall.domain.FirewallCapability
+import io.github.varadaraj772.muto.modules.firewall.domain.FirewallEngineType
 import io.github.varadaraj772.muto.modules.firewall.domain.FirewallFeedback
 import io.github.varadaraj772.muto.modules.firewall.domain.FirewallSort
+import io.github.varadaraj772.muto.modules.firewall.domain.LocalVpnState
+import io.github.varadaraj772.muto.modules.firewall.domain.OpResult
 import io.github.varadaraj772.muto.modules.firewall.shizuku.ShizukuInfo
 import java.text.Collator
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -30,6 +40,10 @@ data class FirewallRow(
 )
 
 data class FirewallUiState(
+    val engine: FirewallEngineType = FirewallEngineType.LOCAL_VPN,
+    val engineChosen: Boolean = false,
+    val vpn: LocalVpnState = LocalVpnState(),
+    val vpnNeedsPermission: Boolean = false,
     val shizuku: ShizukuInfo = ShizukuInfo(),
     val capability: FirewallCapability = FirewallCapability.Unknown,
     val connection: EngineConnection = EngineConnection.IDLE,
@@ -117,25 +131,44 @@ class FirewallViewModel(
                 FirewallRow(
                     app = app,
                     desiredBlocked = app.packageName in prefs.blockedPackages,
-                    applied = when {
-                        !firewall.capability.supported -> AppliedState.UNKNOWN
-                        !prefs.enabled -> if (app.packageName in prefs.blockedPackages) {
-                            AppliedState.PENDING
-                        } else {
-                            AppliedState.ALLOWED
-                        }
-                        else -> firewall.applied[app.packageName]
-                            ?: if (app.packageName in prefs.blockedPackages) {
+                    applied = when (firewall.engine) {
+                        FirewallEngineType.LOCAL_VPN -> when {
+                            !prefs.enabled -> if (app.packageName in prefs.blockedPackages) {
                                 AppliedState.PENDING
                             } else {
                                 AppliedState.ALLOWED
                             }
+                            else -> firewall.applied[app.packageName]
+                                ?: if (app.packageName in prefs.blockedPackages) {
+                                    AppliedState.PENDING
+                                } else {
+                                    AppliedState.ALLOWED
+                                }
+                        }
+                        FirewallEngineType.SHIZUKU -> when {
+                            !firewall.capability.supported -> AppliedState.UNKNOWN
+                            !prefs.enabled -> if (app.packageName in prefs.blockedPackages) {
+                                AppliedState.PENDING
+                            } else {
+                                AppliedState.ALLOWED
+                            }
+                            else -> firewall.applied[app.packageName]
+                                ?: if (app.packageName in prefs.blockedPackages) {
+                                    AppliedState.PENDING
+                                } else {
+                                    AppliedState.ALLOWED
+                                }
+                        }
                     },
                 )
             }
             .toList()
 
         FirewallUiState(
+            engine = firewall.engine,
+            engineChosen = prefs.engineChosen,
+            vpn = firewall.vpn,
+            vpnNeedsPermission = firewall.vpnNeedsPermission,
             shizuku = shizuku,
             capability = firewall.capability,
             connection = firewall.connection,
@@ -161,6 +194,9 @@ class FirewallViewModel(
         initialValue = FirewallUiState(),
     )
 
+    private val _vpnConsentRequests = MutableSharedFlow<Intent>(extraBufferCapacity = 1)
+    val vpnConsentRequests: SharedFlow<Intent> = _vpnConsentRequests.asSharedFlow()
+
     init {
         reloadApps(force = false)
         viewModelScope.launch {
@@ -168,14 +204,38 @@ class FirewallViewModel(
         }
         viewModelScope.launch {
             shizukuManager.state.collect { info ->
-                if (info.ready && !probed) {
-                    probed = true
-                    repository.prepare(probeNow = true)
-                } else if (!info.running) {
-                    probed = false
+                if (repository.state.value.engine == FirewallEngineType.SHIZUKU) {
+                    if (info.ready && !probed) {
+                        probed = true
+                        repository.prepare(probeNow = true)
+                    } else if (!info.running) {
+                        probed = false
+                    }
                 }
             }
         }
+        viewModelScope.launch {
+            repository.reconcileVpnIfSelected()
+        }
+        viewModelScope.launch {
+            repository.state
+                .map { it.engine }
+                .distinctUntilChanged()
+                .collect { engine ->
+                    if (engine == FirewallEngineType.LOCAL_VPN) {
+                        probed = false
+                        repository.reconcileVpnIfSelected()
+                    } else if (shizukuManager.state.value.ready && !probed) {
+                        probed = true
+                        repository.prepare(probeNow = true)
+                    }
+                }
+        }
+    }
+
+    fun onResume() {
+        shizukuManager.refresh()
+        viewModelScope.launch { repository.reconcileVpnIfSelected() }
     }
 
     fun reloadApps(force: Boolean = true) {
@@ -189,15 +249,65 @@ class FirewallViewModel(
     }
 
     fun setEnabled(enabled: Boolean) {
-        viewModelScope.launch { repository.setEnabled(enabled) }
+        viewModelScope.launch {
+            val result = repository.setEnabled(enabled)
+            handleVpnPermission(result)
+        }
     }
 
     fun setBlocked(packageName: String, blocked: Boolean) {
-        viewModelScope.launch { repository.setBlocked(packageName, blocked) }
+        viewModelScope.launch {
+            val result = repository.setBlocked(packageName, blocked)
+            handleVpnPermission(result)
+        }
+    }
+
+    fun setEngine(engine: FirewallEngineType) {
+        viewModelScope.launch {
+            val result = repository.setEngine(engine)
+            handleVpnPermission(result)
+        }
+    }
+
+    fun dismissEngineChooser() {
+        viewModelScope.launch { repository.markEngineChosen() }
     }
 
     fun retry() {
-        viewModelScope.launch { repository.retryReconcile() }
+        viewModelScope.launch {
+            val result = repository.retryReconcile()
+            handleVpnPermission(result)
+        }
+    }
+
+    fun requestVpnPermission() {
+        promptVpnConsent()
+    }
+
+    fun onVpnConsentResult(granted: Boolean) {
+        if (granted) {
+            viewModelScope.launch { repository.reconcileVpnIfSelected() }
+        } else {
+            repository.publish(
+                io.github.varadaraj772.muto.modules.firewall.domain.FeedbackTone.WARNING,
+                "VPN permission denied. Tap Allow VPN to try again.",
+            )
+        }
+    }
+
+    private fun handleVpnPermission(result: OpResult<*>) {
+        if (result is OpResult.Failure && result.kind == FailureKind.VPN_PERMISSION_REQUIRED) {
+            promptVpnConsent()
+        }
+    }
+
+    private fun promptVpnConsent() {
+        val intent = container.localVpnController.consentIntent()
+        if (intent != null) {
+            _vpnConsentRequests.tryEmit(intent)
+        } else {
+            viewModelScope.launch { repository.reconcileVpnIfSelected() }
+        }
     }
 
     fun setQuery(query: String) {

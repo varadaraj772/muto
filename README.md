@@ -9,7 +9,7 @@ placeholder switches.
 
 | Module | Status | What it does |
 |:--|:--|:--|
-| **App Firewall** | Available | Blocks internet access per app through Shizuku. No root, no VPN. |
+| **App Firewall** | Available | Blocks internet access per app through a local VPN or Shizuku. |
 | **Sound** | Available | Switches the ringer between silent, vibrate and ring based on placement and screen state. |
 | **Automation** | Planned | Device actions and routines. |
 | **Privacy** | Planned | Practical privacy controls. |
@@ -20,7 +20,25 @@ Upcoming modules are labelled as such in the app and are intentionally not inter
 
 ## App Firewall
 
-The firewall uses Android's shared OEM deny firewall chain through
+Muto offers two engines for the same blocked-app list. Choose one on first open; change it later
+from the engine row at the top of the firewall or from **Firewall engine** in the options menu.
+
+### Local VPN (default)
+
+- Uses Android's official `VpnService`. No root, ADB, Developer Options or additional app.
+- Android asks for VPN permission once. No local VPN is started until at least one app is blocked.
+- Only the blocked apps are added to the tunnel with `addAllowedApplication()`. Every other app
+  keeps using the normal network.
+- IPv4 and IPv6 routes are captured and packets are read and discarded locally. There is no remote
+  VPN server, no forwarding, and no traffic collection. DNS traffic from blocked apps is dropped
+  with the rest of their traffic.
+- The tunnel is rebuilt when the blocked-app set changes. Only one VPN can be active at a time.
+- Uninstalled apps are removed from the rules; apps sharing a UID are blocked together.
+- Protected system apps (app ID below 10000) remain unsupported, like the Shizuku engine.
+
+### Shizuku
+
+The Shizuku engine uses Android's shared OEM deny firewall chain through
 [Shizuku](https://shizuku.rikka.app/). All privileged work runs in a Shizuku **UserService**;
 the normal app process never executes shell commands.
 
@@ -33,7 +51,15 @@ the normal app process never executes shell commands.
 - Command availability is probed at runtime. Muto reports unsupported builds honestly instead of
   pretending a rule was applied.
 
-### Requirements
+### Engine switching
+
+- Switching stops the old engine, releases its resources, starts the new engine, and applies the
+  existing blocked-app rules.
+- Only one engine runs at a time.
+- The blocked-app list and app repository are shared; no second rule database is created.
+- The firewall is only shown as active once the selected engine has started successfully.
+
+### Shizuku requirements
 
 - Android 8.0+ (minSdk 26) for Muto itself.
 - A build that exposes the `cmd connectivity set-chain3-enabled` and
@@ -65,8 +91,8 @@ soon as Shizuku is available again.
 - Apps that share a UID are affected together.
 - Deny bits for an app uninstalled while the firewall is on may remain attached to the old UID
   until the next reboot; Muto removes the saved rule and reports the limitation.
-- Turning the firewall off requires Shizuku. Muto refuses to claim access was restored while it
-  cannot reach the service.
+- With the Shizuku engine, turning the firewall off requires Shizuku. Muto refuses to claim
+  access was restored while it cannot reach the service.
 
 ### Known limitations
 
@@ -85,6 +111,14 @@ soon as Shizuku is available again.
 - There is no guaranteed universal fallback for devices without the required firewall
   functionality. Unsupported devices receive a clear explanation instead.
 - Firewall rules may be cleared on reboot and must be reapplied after Shizuku reconnects.
+- The Local VPN restarts when Muto is opened (Home or App Firewall). Android retains the VPN
+  permission, but Muto does not start a VPN from a boot broadcast.
+- Only one VPN can be active at a time. Starting Muto's local VPN may replace another VPN app, and
+  another VPN may replace Muto's.
+- IPv6 blocking depends on the device and network; Muto falls back to IPv4-only routing when the
+  IPv6 address or route cannot be added.
+- Blocked apps cannot resolve DNS: their DNS packets are captured by the local tunnel and dropped
+  along with all other traffic.
 
 ## Sound
 
@@ -139,9 +173,11 @@ The `build debug APK`, `install debug APK`, `test debug unit tests`, `lint debug
 | `RECEIVE_BOOT_COMPLETED` | Restarts sound automation after a reboot. |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Lets the user exempt Muto from aggressive battery limits. |
 | `QUERY_ALL_PACKAGES` | Core firewall functionality: every installed app must be listable. |
+| System VPN consent | Requested by Android for the Local VPN engine; not a manifest permission. |
 
-Muto does **not** request the `INTERNET` permission. Firewall commands are executed by Shizuku,
-not by Muto itself.
+Muto does **not** request the `INTERNET` permission. The Shizuku engine sends privileged
+commands through Shizuku; the Local VPN engine uses an on-device `VpnService` tunnel and discards
+packets locally.
 
 `QUERY_ALL_PACKAGES` is a sensitive permission if Muto is ever distributed through Google Play.
 Muto uses it solely to enumerate installed applications for the per-app firewall and does not
@@ -157,7 +193,7 @@ app/src/main/java/io/github/varadaraj772/muto/
 ├── tools/           # module catalogue
 ├── settings/        # app and system settings
 └── modules/
-    ├── firewall/    # data, domain, Shizuku UserService client, Compose UI
+    ├── firewall/    # data, domain, Shizuku UserService, local VpnService, Compose UI
     └── sound/       # context detection, service, preferences, Compose UI
 app/src/main/aidl/  # the narrow privileged surface exposed to the UserService
 scripts/            # Material Symbols downloader

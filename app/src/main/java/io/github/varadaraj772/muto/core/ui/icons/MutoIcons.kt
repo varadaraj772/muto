@@ -56,6 +56,7 @@ object MutoIcons {
     val Notifications = R.drawable.ic_notifications
     val BackgroundBattery = R.drawable.ic_battery_saver
     val ShizukuAccess = R.drawable.ic_key
+    val Vpn = R.drawable.ic_vpn_lock
     val Help = R.drawable.ic_help
     val DynamicColor = R.drawable.ic_palette
     val Sensors = R.drawable.ic_sensors

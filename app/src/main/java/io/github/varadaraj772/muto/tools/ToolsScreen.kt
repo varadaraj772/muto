@@ -26,6 +26,8 @@ import io.github.varadaraj772.muto.home.HubViewModel
 import io.github.varadaraj772.muto.modules.ModuleId
 import io.github.varadaraj772.muto.modules.ModuleRegistry
 import io.github.varadaraj772.muto.modules.ModuleStatus
+import io.github.varadaraj772.muto.modules.firewall.domain.FirewallEngineType
+import io.github.varadaraj772.muto.modules.firewall.domain.LocalVpnPhase
 import io.github.varadaraj772.muto.modules.firewall.shizuku.ShizukuPermission
 
 @Composable
@@ -87,17 +89,34 @@ fun ToolsScreen(
     }
 }
 
-private fun firewallStatus(ui: HubUiState): String = when {
-    !ui.shizuku.installed -> "Needs Shizuku"
-    !ui.shizuku.running -> "Shizuku is off"
-    ui.shizuku.permission != ShizukuPermission.GRANTED -> "Allow Shizuku access"
-    !ui.firewallCapability.supported &&
-        ui.firewallCapability != io.github.varadaraj772.muto.modules.firewall.domain.FirewallCapability.Unknown ->
-        "Not supported on this build"
-    ui.firewallEnabled && ui.blockedCount > 0 ->
-        "On · ${ui.blockedCount} app${if (ui.blockedCount == 1) "" else "s"} blocked"
-    ui.firewallEnabled -> "On · no apps blocked yet"
-    else -> "Off · set up in a minute"
+private fun firewallStatus(ui: HubUiState): String {
+    if (ui.engine == FirewallEngineType.LOCAL_VPN) {
+        return when {
+            !ui.firewallEnabled -> "Off · local VPN"
+            ui.vpnNeedsPermission -> "Allow VPN"
+            ui.vpn.phase == LocalVpnPhase.ERROR || ui.vpn.phase == LocalVpnPhase.REVOKED ->
+                "VPN needs attention"
+            ui.vpn.phase == LocalVpnPhase.PREPARING -> "Local VPN · starting"
+            ui.vpn.phase == LocalVpnPhase.ACTIVE && ui.vpn.activePackages.isNotEmpty() ->
+                "Local VPN · ${ui.vpn.activePackages.size} " +
+                    "app${if (ui.vpn.activePackages.size == 1) "" else "s"} blocked"
+            ui.firewallEnabled && ui.blockedCount > 0 -> "Local VPN · reconnect needed"
+            ui.firewallEnabled -> "Local VPN · no apps blocked"
+            else -> "Off · local VPN"
+        }
+    }
+    return when {
+        !ui.shizuku.installed -> "Needs Shizuku"
+        !ui.shizuku.running -> "Shizuku is off"
+        ui.shizuku.permission != ShizukuPermission.GRANTED -> "Allow Shizuku access"
+        !ui.firewallCapability.supported &&
+            ui.firewallCapability != io.github.varadaraj772.muto.modules.firewall.domain.FirewallCapability.Unknown ->
+            "Not supported on this build"
+        ui.firewallEnabled && ui.blockedCount > 0 ->
+            "Shizuku · ${ui.blockedCount} app${if (ui.blockedCount == 1) "" else "s"} blocked"
+        ui.firewallEnabled -> "Shizuku · no apps blocked yet"
+        else -> "Off · set up in a minute"
+    }
 }
 
 private fun soundStatus(ui: HubUiState): String = when {

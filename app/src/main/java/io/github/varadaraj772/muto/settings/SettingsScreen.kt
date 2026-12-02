@@ -47,6 +47,7 @@ import io.github.varadaraj772.muto.core.settings.ThemeMode
 import io.github.varadaraj772.muto.core.ui.components.IconBadge
 import io.github.varadaraj772.muto.core.ui.components.SectionHeader
 import io.github.varadaraj772.muto.core.ui.components.screenWindowInsets
+import io.github.varadaraj772.muto.modules.firewall.domain.FirewallEngineType
 import io.github.varadaraj772.muto.modules.firewall.shizuku.ShizukuPermission
 
 @Composable
@@ -178,37 +179,53 @@ fun SettingsScreen(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader(title = "App Firewall", subtitle = "Privileged access is provided by Shizuku.")
+                val engineLabel = if (ui.firewallEngine == FirewallEngineType.LOCAL_VPN) {
+                    "Local VPN"
+                } else {
+                    "Shizuku"
+                }
+                val showShizuku = ui.firewallEngine == FirewallEngineType.SHIZUKU
+                SectionHeader(
+                    title = "App Firewall",
+                    subtitle = "Choose an engine and manage app access.",
+                )
                 SettingsGroup {
                     SettingsRow(
                         index = 0,
-                        count = 2,
-                        icon = MutoIcons.Firewall,
+                        count = if (showShizuku) 2 else 1,
+                        icon = if (ui.firewallEngine == FirewallEngineType.LOCAL_VPN) {
+                            MutoIcons.Vpn
+                        } else {
+                            MutoIcons.Firewall
+                        },
                         title = "App Firewall",
                         supporting = when {
                             ui.firewallEnabled && ui.blockedCount > 0 ->
-                                "On. ${ui.blockedCount} app${if (ui.blockedCount == 1) "" else "s"} blocked."
-                            ui.firewallEnabled -> "On. No apps blocked yet."
-                            else -> "Off. Choose which apps can reach the internet."
+                                "$engineLabel · Enabled. ${ui.blockedCount} " +
+                                    "app${if (ui.blockedCount == 1) "" else "s"} selected."
+                            ui.firewallEnabled -> "$engineLabel · Enabled. No apps selected yet."
+                            else -> "$engineLabel · Off. Choose which apps can go online."
                         },
                         onClick = onOpenFirewall,
                     )
-                    SettingsRow(
-                        index = 1,
-                        count = 2,
-                        icon = MutoIcons.ShizukuAccess,
-                        title = "Shizuku",
-                        supporting = shizukuSupporting(ui),
-                        onClick = {
-                            when {
-                                !ui.shizuku.installed -> viewModel.openShizukuStore()
-                                !ui.shizuku.running -> viewModel.openShizuku()
-                                ui.shizuku.permission != ShizukuPermission.GRANTED ->
-                                    viewModel.requestShizukuPermission()
-                                else -> viewModel.openShizuku()
-                            }
-                        },
-                    )
+                    if (showShizuku) {
+                        SettingsRow(
+                            index = 1,
+                            count = 2,
+                            icon = MutoIcons.ShizukuAccess,
+                            title = "Shizuku",
+                            supporting = shizukuSupporting(ui),
+                            onClick = {
+                                when {
+                                    !ui.shizuku.installed -> viewModel.openShizukuStore()
+                                    !ui.shizuku.running -> viewModel.openShizuku()
+                                    ui.shizuku.permission != ShizukuPermission.GRANTED ->
+                                        viewModel.requestShizukuPermission()
+                                    else -> viewModel.openShizuku()
+                                }
+                            },
+                        )
+                    }
                 }
             }
 

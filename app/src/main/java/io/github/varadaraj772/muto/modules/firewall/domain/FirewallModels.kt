@@ -1,5 +1,19 @@
 package io.github.varadaraj772.muto.modules.firewall.domain
 
+/** The selected firewall backend. */
+enum class FirewallEngineType { LOCAL_VPN, SHIZUKU }
+
+/** The state of the local VPN engine. Kept separate from Shizuku chain state. */
+enum class LocalVpnPhase { IDLE, PREPARING, ACTIVE, STOPPING, STOPPED, REVOKED, ERROR }
+
+data class LocalVpnState(
+    val phase: LocalVpnPhase = LocalVpnPhase.IDLE,
+    val activePackages: Set<String> = emptySet(),
+    val message: String? = null,
+) {
+    val isActive: Boolean get() = phase == LocalVpnPhase.ACTIVE
+}
+
 /** The state of Android's shared OEM deny firewall chain (chain 3). */
 enum class ChainState { ENABLED, DISABLED, UNKNOWN }
 
@@ -36,6 +50,9 @@ enum class FailureKind {
     VERIFICATION_FAILED,
     TIMEOUT,
     BUSY,
+    VPN_PERMISSION_REQUIRED,
+    VPN_START_FAILED,
+    VPN_UNAVAILABLE,
     UNKNOWN,
 }
 
@@ -76,6 +93,8 @@ enum class FirewallSort { NAME_ASC, NAME_DESC, BLOCKED_FIRST }
 
 data class FirewallPreferences(
     val enabled: Boolean = false,
+    val engine: FirewallEngineType = FirewallEngineType.LOCAL_VPN,
+    val engineChosen: Boolean = false,
     val blockedPackages: Set<String> = emptySet(),
     val managedPackages: Set<String> = emptySet(),
     val chainOwnedByMuto: Boolean = false,
@@ -88,6 +107,9 @@ data class FirewallPreferences(
 data class FirewallState(
     val preferences: FirewallPreferences = FirewallPreferences(),
     val connection: EngineConnection = EngineConnection.IDLE,
+    val vpn: LocalVpnState = LocalVpnState(),
+    val vpnNeedsPermission: Boolean = false,
+    val engineSwitching: Boolean = false,
     val capability: FirewallCapability = FirewallCapability.Unknown,
     val chainState: ChainState = ChainState.UNKNOWN,
     val applied: Map<String, AppliedState> = emptyMap(),
@@ -98,6 +120,8 @@ data class FirewallState(
     val lastReconcileFailures: List<String> = emptyList(),
 ) {
     val desiredBlocked: Set<String> get() = preferences.blockedPackages
+
+    val engine: FirewallEngineType get() = preferences.engine
 }
 
 enum class EngineConnection { IDLE, CONNECTING, READY, DISCONNECTED }

@@ -39,6 +39,8 @@ import io.github.varadaraj772.muto.core.ui.components.StatusPill
 import io.github.varadaraj772.muto.core.ui.components.screenWindowInsets
 import io.github.varadaraj772.muto.modules.ModuleRegistry
 import io.github.varadaraj772.muto.modules.ModuleStatus
+import io.github.varadaraj772.muto.modules.firewall.domain.FirewallEngineType
+import io.github.varadaraj772.muto.modules.firewall.domain.LocalVpnPhase
 import io.github.varadaraj772.muto.modules.firewall.shizuku.ShizukuPermission
 import java.util.Calendar
 
@@ -74,8 +76,14 @@ fun HomeScreen(
         ) {
             item {
                 HomeHeader(
-                    showShizuku = ui.firewallEnabled || ui.blockedCount > 0,
+                    showStatus = ui.blockedCount > 0 ||
+                        (ui.firewallEnabled &&
+                            (ui.engine == FirewallEngineType.SHIZUKU ||
+                                ui.vpn.phase == LocalVpnPhase.ACTIVE)),
+                    engine = ui.engine,
                     shizukuReady = ui.shizuku.ready,
+                    vpnActive = ui.vpn.phase == LocalVpnPhase.ACTIVE,
+                    vpnNeedsPermission = ui.vpnNeedsPermission,
                     onOpenSettings = onOpenSettings,
                 )
             }
@@ -104,6 +112,12 @@ fun HomeScreen(
                         io.github.varadaraj772.muto.modules.firewall.domain.FirewallCapability.Unknown,
                     capabilityDetail = ui.firewallCapability.detail,
                     restoring = ui.firewallRestoring,
+                    engine = ui.engine,
+                    vpnPhase = ui.vpn.phase,
+                    vpnActive = ui.vpn.phase == LocalVpnPhase.ACTIVE,
+                    vpnBlockedCount = ui.vpn.activePackages.size,
+                    vpnNeedsPermission = ui.vpnNeedsPermission,
+                    vpnMessage = ui.vpn.message,
                     onClick = onOpenFirewall,
                 )
             }
@@ -160,8 +174,11 @@ fun HomeScreen(
 
 @Composable
 private fun HomeHeader(
-    showShizuku: Boolean,
+    showStatus: Boolean,
+    engine: FirewallEngineType,
     shizukuReady: Boolean,
+    vpnActive: Boolean,
+    vpnNeedsPermission: Boolean,
     onOpenSettings: () -> Unit,
 ) {
     Row(
@@ -180,11 +197,24 @@ private fun HomeHeader(
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.weight(1f))
-        if (showShizuku) {
+        if (showStatus) {
+            val text = when (engine) {
+                FirewallEngineType.LOCAL_VPN -> when {
+                    vpnActive -> "VPN on"
+                    vpnNeedsPermission -> "VPN permission"
+                    else -> "VPN off"
+                }
+                FirewallEngineType.SHIZUKU ->
+                    if (shizukuReady) "Shizuku ready" else "Shizuku off"
+            }
+            val good = when (engine) {
+                FirewallEngineType.LOCAL_VPN -> vpnActive
+                FirewallEngineType.SHIZUKU -> shizukuReady
+            }
             StatusPill(
-                text = if (shizukuReady) "Shizuku ready" else "Shizuku off",
-                tone = if (shizukuReady) PillTone.SUCCESS else PillTone.WARNING,
-                icon = if (shizukuReady) MutoIcons.CheckCircle else MutoIcons.Warning,
+                text = text,
+                tone = if (good) PillTone.SUCCESS else PillTone.WARNING,
+                icon = if (good) MutoIcons.CheckCircle else MutoIcons.Warning,
             )
         }
         IconButtonTiny(
@@ -218,34 +248,87 @@ private fun FirewallHero(
     capabilityChecked: Boolean,
     capabilityDetail: String?,
     restoring: Boolean,
+    engine: FirewallEngineType,
+    vpnPhase: LocalVpnPhase,
+    vpnActive: Boolean,
+    vpnBlockedCount: Int,
+    vpnNeedsPermission: Boolean,
+    vpnMessage: String?,
     onClick: () -> Unit,
 ) {
-    val headline = when {
-        !shizukuInstalled -> "Set up Shizuku"
-        !shizukuRunning -> "Shizuku is off"
-        permission != ShizukuPermission.GRANTED -> "Allow Muto access"
-        capabilityChecked && !capabilitySupported -> "Not supported here"
-        restoring -> "Restoring rules…"
-        enabled && blockedCount > 0 -> "$blockedCount app${if (blockedCount == 1) "" else "s"} blocked"
-        enabled -> "Firewall is on"
-        else -> "Firewall is off"
+    val heroActive = when (engine) {
+        FirewallEngineType.LOCAL_VPN -> enabled && (vpnActive || blockedCount == 0)
+        FirewallEngineType.SHIZUKU -> enabled
     }
-    val supporting = when {
-        !shizukuInstalled -> "One-time setup unlocks per-app internet control."
-        !shizukuRunning -> "Start Shizuku, then come back."
-        permission != ShizukuPermission.GRANTED -> "Shizuku needs your permission before it can help."
-        capabilityChecked && !capabilitySupported -> capabilityDetail ?: "This Android build can't run the firewall."
-        restoring -> "Checking which of your rules survived the restart."
-        enabled && blockedCount > 0 -> "Only the apps you chose are cut off."
-        enabled -> "Pick the apps that shouldn't reach the internet."
-        else -> "Choose which apps can use the internet."
+    val headline = when (engine) {
+        FirewallEngineType.LOCAL_VPN -> when {
+            !enabled -> "Firewall is off"
+            vpnNeedsPermission -> "Allow VPN"
+            vpnPhase == LocalVpnPhase.ERROR || vpnPhase == LocalVpnPhase.REVOKED ->
+                "VPN needs attention"
+            vpnPhase == LocalVpnPhase.PREPARING -> "Starting VPN…"
+            enabled && blockedCount > 0 && !vpnActive ->
+                "VPN isn't running"
+            vpnActive && vpnBlockedCount > 0 ->
+                "$vpnBlockedCount app${if (vpnBlockedCount == 1) "" else "s"} blocked"
+            else -> "Firewall is on"
+        }
+        FirewallEngineType.SHIZUKU -> when {
+            !shizukuInstalled -> "Set up Shizuku"
+            !shizukuRunning -> "Shizuku is off"
+            permission != ShizukuPermission.GRANTED -> "Allow Muto access"
+            capabilityChecked && !capabilitySupported -> "Not supported here"
+            restoring -> "Restoring rules…"
+            enabled && blockedCount > 0 ->
+                "$blockedCount app${if (blockedCount == 1) "" else "s"} blocked"
+            enabled -> "Firewall is on"
+            else -> "Firewall is off"
+        }
+    }
+    val supporting = when (engine) {
+        FirewallEngineType.LOCAL_VPN -> when {
+            !enabled -> "Local VPN blocks only the apps you choose."
+            vpnNeedsPermission -> "Open the firewall to allow the VPN."
+            vpnPhase == LocalVpnPhase.ERROR ->
+                vpnMessage ?: "Open the firewall to retry the VPN."
+            vpnPhase == LocalVpnPhase.REVOKED ->
+                "Open the firewall to reconnect."
+            vpnPhase == LocalVpnPhase.PREPARING ->
+                "Setting up the local VPN."
+            enabled && blockedCount > 0 && !vpnActive ->
+                "Open the firewall to reconnect."
+            enabled && vpnBlockedCount > 0 && vpnActive ->
+                "Nothing leaves your device."
+            enabled -> "Choose apps to block in the firewall."
+            else -> "Choose which apps can use the internet."
+        }
+        FirewallEngineType.SHIZUKU -> when {
+            !shizukuInstalled -> "One-time setup unlocks per-app internet control."
+            !shizukuRunning -> "Start Shizuku, then come back."
+            permission != ShizukuPermission.GRANTED ->
+                "Shizuku needs your permission before it can help."
+            capabilityChecked && !capabilitySupported ->
+                capabilityDetail ?: "This Android build can't run the firewall."
+            restoring -> "Checking which of your rules survived the restart."
+            enabled && blockedCount > 0 -> "Only the apps you chose are cut off."
+            enabled -> "Pick the apps that shouldn't reach the internet."
+            else -> "Choose which apps can use the internet."
+        }
     }
 
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.extraLargeIncreased,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = if (heroActive) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        contentColor = if (heroActive) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -254,30 +337,58 @@ private fun FirewallHero(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconBadge(
-                    icon = MutoIcons.Firewall,
+                    icon = if (engine == FirewallEngineType.LOCAL_VPN) {
+                        MutoIcons.Vpn
+                    } else {
+                        MutoIcons.Firewall
+                    },
                     contentDescription = null,
                     size = 52.dp,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    containerColor = if (heroActive) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    },
+                    contentColor = if (heroActive) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    },
                 )
                 Spacer(Modifier.weight(1f))
-                if (restoring) {
+                if (restoring && engine == FirewallEngineType.SHIZUKU) {
                     CircularWavyProgressIndicator(
                         modifier = Modifier.size(24.dp),
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 } else {
                     StatusPill(
-                        text = if (enabled) "On" else "Off",
-                        tone = if (enabled) PillTone.PRIMARY else PillTone.ON_PRIMARY_CONTAINER,
+                        text = when {
+                            heroActive -> "On"
+                            vpnNeedsPermission -> "Setup"
+                            else -> "Off"
+                        },
+                        tone = when {
+                            heroActive -> PillTone.PRIMARY
+                            vpnNeedsPermission -> PillTone.WARNING
+                            else -> PillTone.NEUTRAL
+                        },
                     )
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "App Firewall",
+                    text = if (engine == FirewallEngineType.LOCAL_VPN) {
+                        "App Firewall · Local VPN"
+                    } else {
+                        "App Firewall · Shizuku"
+                    },
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
+                    color = if (heroActive) {
+                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 )
                 Text(
                     text = headline,
@@ -286,7 +397,11 @@ private fun FirewallHero(
                 Text(
                     text = supporting,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                    color = if (heroActive) {
+                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 )
             }
             Row(

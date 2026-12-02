@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.github.varadaraj772.muto.modules.firewall.domain.FirewallEngineType
 import io.github.varadaraj772.muto.modules.firewall.domain.FirewallPreferences
 import io.github.varadaraj772.muto.modules.firewall.domain.FirewallSort
 import kotlinx.coroutines.flow.Flow
@@ -35,6 +36,8 @@ class DataStoreFirewallStore(context: Context) : FirewallStore {
         dataStore.edit { stored ->
             val updated = transform(stored.toFirewallPreferences())
             stored[Keys.ENABLED] = updated.enabled
+            stored[Keys.ENGINE] = updated.engine.name
+            stored[Keys.ENGINE_CHOSEN] = updated.engineChosen
             stored[Keys.BLOCKED] = updated.blockedPackages
             stored[Keys.MANAGED] = updated.managedPackages
             stored[Keys.CHAIN_OWNED] = updated.chainOwnedByMuto
@@ -44,20 +47,33 @@ class DataStoreFirewallStore(context: Context) : FirewallStore {
         }
     }
 
-    private fun androidx.datastore.preferences.core.Preferences.toFirewallPreferences(): FirewallPreferences =
-        FirewallPreferences(
+    private fun androidx.datastore.preferences.core.Preferences.toFirewallPreferences(): FirewallPreferences {
+        val managed = this[Keys.MANAGED].orEmpty()
+        val chainOwned = this[Keys.CHAIN_OWNED] ?: false
+        val legacyInUse = (this[Keys.ENABLED] ?: false) || managed.isNotEmpty() || chainOwned
+        val storedEngine = this[Keys.ENGINE]
+            ?.let { runCatching { FirewallEngineType.valueOf(it) }.getOrNull() }
+        return FirewallPreferences(
             enabled = this[Keys.ENABLED] ?: false,
+            // Existing installs with Shizuku state keep their current engine; fresh installs
+            // start with the simpler local VPN option.
+            engine = storedEngine
+                ?: if (legacyInUse) FirewallEngineType.SHIZUKU else FirewallEngineType.LOCAL_VPN,
+            engineChosen = this[Keys.ENGINE_CHOSEN] ?: legacyInUse,
             blockedPackages = this[Keys.BLOCKED].orEmpty(),
-            managedPackages = this[Keys.MANAGED].orEmpty(),
-            chainOwnedByMuto = this[Keys.CHAIN_OWNED] ?: false,
+            managedPackages = managed,
+            chainOwnedByMuto = chainOwned,
             includeSystemApps = this[Keys.INCLUDE_SYSTEM] ?: false,
             sort = runCatching { FirewallSort.valueOf(this[Keys.SORT] ?: "") }
                 .getOrDefault(FirewallSort.NAME_ASC),
             lastReconciledAt = this[Keys.LAST_RECONCILED] ?: 0L,
         )
+    }
 
     private object Keys {
         val ENABLED = booleanPreferencesKey("firewall_enabled")
+        val ENGINE = stringPreferencesKey("firewall_engine")
+        val ENGINE_CHOSEN = booleanPreferencesKey("firewall_engine_chosen")
         val BLOCKED = stringSetPreferencesKey("firewall_blocked_packages")
         val MANAGED = stringSetPreferencesKey("firewall_managed_packages")
         val CHAIN_OWNED = booleanPreferencesKey("firewall_chain_owned")

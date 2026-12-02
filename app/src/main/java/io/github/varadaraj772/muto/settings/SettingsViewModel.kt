@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.varadaraj772.muto.core.AppContainer
 import io.github.varadaraj772.muto.core.settings.AppSettings
 import io.github.varadaraj772.muto.core.settings.ThemeMode
+import io.github.varadaraj772.muto.modules.firewall.domain.FirewallEngineType
 import io.github.varadaraj772.muto.modules.firewall.shizuku.ShizukuInfo
 import io.github.varadaraj772.muto.modules.sound.SoundSnapshot
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,6 +23,7 @@ data class SettingsUiState(
     val sound: SoundSnapshot = SoundSnapshot(),
     val firewallEnabled: Boolean = false,
     val blockedCount: Int = 0,
+    val firewallEngine: FirewallEngineType = FirewallEngineType.LOCAL_VPN,
 )
 
 class SettingsViewModel(
@@ -45,6 +47,7 @@ class SettingsViewModel(
             sound = soundState,
             firewallEnabled = firewallState.preferences.enabled,
             blockedCount = firewallState.preferences.blockedPackages.size,
+            firewallEngine = firewallState.engine,
         )
     }.stateIn(
         scope = viewModelScope,

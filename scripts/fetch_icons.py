@@ -53,6 +53,7 @@ ICONS = {
     "sensors": "sensors",
     # Settings / privileged access
     "key": "key",
+    "vpn_lock": "vpn_lock",
     "help": "help",
     "palette": "palette",
     "code": "code",

@@ -1,9 +1,9 @@
 package io.github.varadaraj772.muto.modules.firewall.ui
 
-import io.github.varadaraj772.muto.core.ui.icons.MutoIcons
-
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -25,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -52,10 +56,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import io.github.varadaraj772.muto.R
 import io.github.varadaraj772.muto.core.AppContainer
 import io.github.varadaraj772.muto.core.ui.components.AppIcon
 import io.github.varadaraj772.muto.core.ui.components.BannerTone
@@ -63,12 +66,14 @@ import io.github.varadaraj772.muto.core.ui.components.EmptyState
 import io.github.varadaraj772.muto.core.ui.components.IconBadge
 import io.github.varadaraj772.muto.core.ui.components.InlineBanner
 import io.github.varadaraj772.muto.core.ui.components.LoadingBlock
-import io.github.varadaraj772.muto.core.ui.components.PillTone
-import io.github.varadaraj772.muto.core.ui.components.StatusPill
 import io.github.varadaraj772.muto.core.ui.components.screenWindowInsets
+import io.github.varadaraj772.muto.core.ui.icons.MutoIcons
 import io.github.varadaraj772.muto.modules.firewall.domain.AppliedState
-import io.github.varadaraj772.muto.modules.firewall.domain.FirewallSort
 import io.github.varadaraj772.muto.modules.firewall.domain.FeedbackTone
+import io.github.varadaraj772.muto.modules.firewall.domain.FirewallEngineType
+import io.github.varadaraj772.muto.modules.firewall.domain.FirewallSort
+import io.github.varadaraj772.muto.modules.firewall.domain.LocalVpnPhase
+import io.github.varadaraj772.muto.modules.firewall.domain.LocalVpnState
 import io.github.varadaraj772.muto.modules.firewall.shizuku.ShizukuPermission
 
 @Composable
@@ -82,6 +87,30 @@ fun FirewallScreen(
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var menuOpen by remember { mutableStateOf(false) }
+    var engineDialogOpen by remember { mutableStateOf(false) }
+    var engineDialogSuppressed by remember { mutableStateOf(false) }
+    var pendingShizukuSetup by remember { mutableStateOf(false) }
+
+    val vpnLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        viewModel.onVpnConsentResult(result.resultCode == Activity.RESULT_OK)
+    }
+
+    LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        viewModel.onResume()
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.vpnConsentRequests.collect { intent -> vpnLauncher.launch(intent) }
+    }
+
+    LaunchedEffect(ui.engine, pendingShizukuSetup) {
+        if (pendingShizukuSetup && ui.engine == FirewallEngineType.SHIZUKU) {
+            pendingShizukuSetup = false
+            if (!ui.shizuku.ready) onOpenSetup()
+        }
+    }
 
     LaunchedEffect(ui.feedback?.id) {
         val feedback = ui.feedback ?: return@LaunchedEffect
@@ -95,6 +124,9 @@ fun FirewallScreen(
         )
         viewModel.clearFeedback()
     }
+
+    val showEngineDialog = engineDialogOpen ||
+        (!ui.loading && !ui.engineChosen && !engineDialogSuppressed)
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -137,6 +169,25 @@ fun FirewallScreen(
                                 },
                             )
                             DropdownMenuItem(
+                                text = { Text("Firewall engine") },
+                                onClick = {
+                                    menuOpen = false
+                                    engineDialogOpen = true
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(
+                                            if (ui.engine == FirewallEngineType.LOCAL_VPN) {
+                                                MutoIcons.Vpn
+                                            } else {
+                                                MutoIcons.ShizukuAccess
+                                            },
+                                        ),
+                                        contentDescription = null,
+                                    )
+                                },
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Sort A to Z") },
                                 onClick = {
                                     menuOpen = false
@@ -172,16 +223,18 @@ fun FirewallScreen(
                                     null
                                 },
                             )
-                            DropdownMenuItem(
-                                text = { Text("Firewall setup") },
-                                onClick = {
-                                    menuOpen = false
-                                    onOpenSetup()
-                                },
-                                leadingIcon = {
-                                    Icon(painterResource(MutoIcons.ShizukuAccess), null)
-                                },
-                            )
+                            if (ui.engine == FirewallEngineType.SHIZUKU) {
+                                DropdownMenuItem(
+                                    text = { Text("Shizuku setup") },
+                                    onClick = {
+                                        menuOpen = false
+                                        onOpenSetup()
+                                    },
+                                    leadingIcon = {
+                                        Icon(painterResource(MutoIcons.ShizukuAccess), null)
+                                    },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text("Check again") },
                                 onClick = {
@@ -208,15 +261,31 @@ fun FirewallScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
-                FirewallMasterCard(
-                    ui = ui,
-                    onEnabledChange = viewModel::setEnabled,
-                    onOpenSetup = onOpenSetup,
-                    onRetry = viewModel::retry,
+                FirewallEngineRow(
+                    engine = ui.engine,
+                    onChange = { engineDialogOpen = true },
                 )
             }
 
-            if (ui.failures > 0) {
+            item {
+                if (ui.engine == FirewallEngineType.LOCAL_VPN) {
+                    LocalVpnMasterCard(
+                        ui = ui,
+                        onEnabledChange = viewModel::setEnabled,
+                        onRequestVpnPermission = viewModel::requestVpnPermission,
+                        onRetry = viewModel::retry,
+                    )
+                } else {
+                    ShizukuMasterCard(
+                        ui = ui,
+                        onEnabledChange = viewModel::setEnabled,
+                        onOpenSetup = onOpenSetup,
+                        onRetry = viewModel::retry,
+                    )
+                }
+            }
+
+            if (ui.engine == FirewallEngineType.SHIZUKU && ui.failures > 0) {
                 item {
                     InlineBanner(
                         title = "Some apps need attention",
@@ -273,7 +342,7 @@ fun FirewallScreen(
                     Spacer(Modifier.weight(1f))
                     if (ui.totalApps > 0) {
                         Text(
-                            text = "${ui.blockedCount} blocked",
+                            text = "${ui.blockedCount} selected",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -305,9 +374,12 @@ fun FirewallScreen(
                 items(items = ui.rows, key = { it.app.packageName }) { row ->
                     FirewallAppRow(
                         row = row,
+                        engine = ui.engine,
                         enabled = ui.enabled,
                         supported = ui.capability.supported,
                         shizukuReady = ui.shizuku.ready,
+                        vpn = ui.vpn,
+                        vpnNeedsPermission = ui.vpnNeedsPermission,
                         busy = row.app.packageName in ui.busyPackages,
                         repository = container.installedApps,
                         onToggle = { allowed -> viewModel.setBlocked(row.app.packageName, !allowed) },
@@ -326,10 +398,210 @@ fun FirewallScreen(
             }
         }
     }
+
+    if (showEngineDialog) {
+        EngineChoiceDialog(
+            current = ui.engine,
+            onConfirm = { engine ->
+                engineDialogOpen = false
+                engineDialogSuppressed = true
+                pendingShizukuSetup = engine == FirewallEngineType.SHIZUKU && !ui.shizuku.ready
+                viewModel.setEngine(engine)
+            },
+            onDismiss = {
+                engineDialogOpen = false
+                engineDialogSuppressed = true
+                viewModel.dismissEngineChooser()
+            },
+        )
+    }
 }
 
 @Composable
-private fun FirewallMasterCard(
+private fun FirewallEngineRow(
+    engine: FirewallEngineType,
+    onChange: () -> Unit,
+) {
+    val isVpn = engine == FirewallEngineType.LOCAL_VPN
+    Surface(
+        onClick = onChange,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            IconBadge(
+                icon = if (isVpn) MutoIcons.Vpn else MutoIcons.ShizukuAccess,
+                contentDescription = null,
+                size = 40.dp,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isVpn) "Local VPN" else "Shizuku",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    text = "Tap to change engine",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = "Change",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Icon(
+                painter = painterResource(MutoIcons.ChevronRight),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LocalVpnMasterCard(
+    ui: FirewallUiState,
+    onEnabledChange: (Boolean) -> Unit,
+    onRequestVpnPermission: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    val active = ui.vpn.phase == LocalVpnPhase.ACTIVE
+    val needsPermission = ui.enabled && ui.vpnNeedsPermission
+    val starting = ui.enabled && ui.blockedCount > 0 && ui.vpn.phase == LocalVpnPhase.PREPARING
+    val cardActive = active || (ui.enabled && ui.blockedCount == 0)
+    val vpnBlockedCount = if (active) ui.vpn.activePackages.size else 0
+    val stoppedWithRules = ui.enabled &&
+        ui.blockedCount > 0 &&
+        !active &&
+        !needsPermission &&
+        ui.vpn.phase in setOf(
+            LocalVpnPhase.IDLE,
+            LocalVpnPhase.STOPPED,
+        )
+
+    val headline = when {
+        !ui.enabled -> "Firewall is off"
+        needsPermission -> "Allow VPN"
+        ui.vpn.phase == LocalVpnPhase.REVOKED -> "VPN was turned off"
+        ui.vpn.phase == LocalVpnPhase.ERROR -> "VPN couldn't start"
+        starting -> "Starting the VPN…"
+        stoppedWithRules -> "VPN isn't running"
+        else -> "Firewall is on"
+    }
+    val supporting = when {
+        !ui.enabled -> "A local VPN blocks only the apps you choose. Nothing is sent anywhere."
+        needsPermission -> "Android needs your permission to create the local VPN."
+        ui.vpn.phase == LocalVpnPhase.REVOKED -> "Turn the firewall off and on to reconnect."
+        ui.vpn.phase == LocalVpnPhase.ERROR ->
+            ui.vpn.message ?: "Turn the firewall off and on to retry."
+        starting -> "Muto is setting up the local VPN."
+        stoppedWithRules -> "Retry, or turn the firewall off and on."
+        ui.blockedCount == 0 -> "No apps blocked yet. Choose an app below."
+        active -> "$vpnBlockedCount app${if (vpnBlockedCount == 1) "" else "s"} blocked. " +
+            "Nothing leaves your device."
+        else -> "The VPN isn't running. Turn the firewall off and on to retry."
+    }
+
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = if (cardActive) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        contentColor = if (cardActive) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(
+                    icon = MutoIcons.Vpn,
+                    contentDescription = null,
+                    size = 52.dp,
+                    containerColor = if (cardActive) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    },
+                    contentColor = if (cardActive) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    },
+                )
+                Spacer(Modifier.weight(1f))
+                if (ui.busy) {
+                    CircularWavyProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        color = if (cardActive) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                } else {
+                    Switch(
+                        checked = ui.enabled,
+                        onCheckedChange = onEnabledChange,
+                        modifier = Modifier.semantics {
+                            contentDescription = "App Firewall"
+                            stateDescription = if (ui.enabled) "On" else "Off"
+                        },
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(headline, style = MaterialTheme.typography.titleLargeEmphasized)
+                Text(
+                    text = supporting,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (cardActive) {
+                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+
+            when {
+                needsPermission -> {
+                    Button(
+                        onClick = onRequestVpnPermission,
+                        shapes = ButtonDefaults.shapes(),
+                    ) { Text("Allow VPN") }
+                }
+                ui.vpn.phase == LocalVpnPhase.ERROR ||
+                    ui.vpn.phase == LocalVpnPhase.REVOKED ||
+                    stoppedWithRules -> {
+                    Button(
+                        onClick = onRetry,
+                        shapes = ButtonDefaults.shapes(),
+                    ) { Text("Try again") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShizukuMasterCard(
     ui: FirewallUiState,
     onEnabledChange: (Boolean) -> Unit,
     onOpenSetup: () -> Unit,
@@ -436,17 +708,120 @@ private fun FirewallMasterCard(
                 TextButton(onClick = onRetry) { Text("Check again") }
             } else if (needsSetup) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.Button(
+                    Button(
                         onClick = onOpenSetup,
-                        shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+                        shapes = ButtonDefaults.shapes(),
                     ) {
-                        Text(if (ui.shizuku.installed || ui.shizuku.running) "Continue setup" else "Set up Shizuku")
+                        Text(
+                            if (ui.shizuku.installed || ui.shizuku.running) {
+                                "Continue setup"
+                            } else {
+                                "Set up Shizuku"
+                            }
+                        )
                     }
                     if (ui.shizuku.ready) {
                         TextButton(onClick = onRetry) { Text("Check again") }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun EngineChoiceDialog(
+    current: FirewallEngineType,
+    onConfirm: (FirewallEngineType) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var selected by remember(current) { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Choose a firewall engine") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                EngineOption(
+                    selected = selected == FirewallEngineType.LOCAL_VPN,
+                    icon = MutoIcons.Vpn,
+                    title = "Local VPN",
+                    description = "Easy setup. No additional apps required.",
+                    onClick = { selected = FirewallEngineType.LOCAL_VPN },
+                )
+                EngineOption(
+                    selected = selected == FirewallEngineType.SHIZUKU,
+                    icon = MutoIcons.ShizukuAccess,
+                    title = "Shizuku",
+                    description = "Advanced setup. No VPN connection required.",
+                    onClick = { selected = FirewallEngineType.SHIZUKU },
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(selected) }) { Text("Continue") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Not now") }
+        },
+    )
+}
+
+@Composable
+private fun EngineOption(
+    selected: Boolean,
+    icon: Int,
+    title: String,
+    description: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            IconBadge(
+                icon = icon,
+                contentDescription = null,
+                size = 40.dp,
+                containerColor = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                },
+                contentColor = if (selected) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+            RadioButton(selected = selected, onClick = null)
         }
     }
 }
@@ -485,18 +860,24 @@ private fun FilterBar(
 @Composable
 private fun FirewallAppRow(
     row: FirewallRow,
+    engine: FirewallEngineType,
     enabled: Boolean,
     supported: Boolean,
     shizukuReady: Boolean,
+    vpn: LocalVpnState,
+    vpnNeedsPermission: Boolean,
     busy: Boolean,
     repository: io.github.varadaraj772.muto.modules.firewall.data.InstalledAppsRepository,
     onToggle: (Boolean) -> Unit,
     onClick: () -> Unit,
 ) {
     val app = row.app
-    val controllable = app.canBeControlled && supported
+    val controllable = app.canBeControlled &&
+        (engine == FirewallEngineType.LOCAL_VPN || supported)
+    val canToggle = controllable && !busy &&
+        (engine == FirewallEngineType.LOCAL_VPN || shizukuReady)
     val allowed = !row.desiredBlocked
-    val status = statusFor(row, enabled, supported)
+    val status = statusFor(row, engine, enabled, supported, vpn, vpnNeedsPermission)
 
     Surface(
         onClick = onClick,
@@ -543,7 +924,7 @@ private fun FirewallAppRow(
                 Switch(
                     checked = allowed,
                     onCheckedChange = onToggle,
-                    enabled = controllable && shizukuReady && !busy,
+                    enabled = canToggle,
                     modifier = Modifier.semantics {
                         contentDescription = "Internet for ${app.label}"
                         stateDescription = when {
@@ -561,11 +942,45 @@ private fun FirewallAppRow(
 private data class RowStatus(val text: String, val color: androidx.compose.ui.graphics.Color)
 
 @Composable
-private fun statusFor(row: FirewallRow, enabled: Boolean, supported: Boolean): RowStatus {
+private fun statusFor(
+    row: FirewallRow,
+    engine: FirewallEngineType,
+    enabled: Boolean,
+    supported: Boolean,
+    vpn: LocalVpnState,
+    vpnNeedsPermission: Boolean,
+): RowStatus {
     val scheme = MaterialTheme.colorScheme
+    if (!row.app.canBeControlled) {
+        return RowStatus("Can't be controlled", scheme.outline)
+    }
+
+    if (engine == FirewallEngineType.LOCAL_VPN) {
+        return when {
+            !enabled && row.desiredBlocked ->
+                RowStatus("Blocked when firewall is on", scheme.onSurfaceVariant)
+            !enabled ->
+                RowStatus("Internet allowed", scheme.onSurfaceVariant)
+            !row.desiredBlocked ->
+                RowStatus("Internet allowed", scheme.onSurfaceVariant)
+            vpnNeedsPermission ->
+                RowStatus("Waiting for VPN permission", scheme.onSurfaceVariant)
+            vpn.phase == LocalVpnPhase.ACTIVE &&
+                row.app.packageName in vpn.activePackages ->
+                RowStatus("Internet blocked", scheme.onSurfaceVariant)
+            vpn.phase == LocalVpnPhase.ACTIVE ->
+                RowStatus("Couldn't apply · tap for details", scheme.error)
+            vpn.phase == LocalVpnPhase.ERROR ||
+                vpn.phase == LocalVpnPhase.REVOKED ->
+                RowStatus("Couldn't apply · tap for details", scheme.error)
+            vpn.phase == LocalVpnPhase.PREPARING ->
+                RowStatus("Applying…", scheme.onSurfaceVariant)
+            else ->
+                RowStatus("Waiting to apply", scheme.onSurfaceVariant)
+        }
+    }
+
     return when {
-        !row.app.canBeControlled ->
-            RowStatus("Can't be controlled", scheme.outline)
         !supported && !enabled ->
             RowStatus("Internet allowed", scheme.onSurfaceVariant)
         !supported ->

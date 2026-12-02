@@ -1,5 +1,8 @@
 package io.github.varadaraj772.muto.modules.firewall.ui
 
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import io.github.varadaraj772.muto.core.ui.icons.MutoIcons
 
 import androidx.compose.animation.AnimatedVisibility
@@ -74,6 +77,15 @@ fun AppFirewallDetailScreen(
     )
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val vpnLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        viewModel.onVpnConsentResult(result.resultCode == Activity.RESULT_OK)
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.vpnConsentRequests.collect { intent -> vpnLauncher.launch(intent) }
+    }
 
     LaunchedEffect(ui.feedback?.id) {
         val feedback = ui.feedback ?: return@LaunchedEffect
@@ -172,6 +184,19 @@ fun AppFirewallDetailScreen(
                         enabled = ui.enabled,
                     )
 
+                    if (ui.engine == io.github.varadaraj772.muto.modules.firewall.domain.FirewallEngineType.LOCAL_VPN &&
+                        ui.vpnNeedsPermission
+                    ) {
+                        InlineBanner(
+                            title = "VPN permission needed",
+                            message = "Allow Android to create Muto's local VPN for this rule.",
+                            tone = BannerTone.WARNING,
+                            icon = MutoIcons.Vpn,
+                            actionLabel = "Allow VPN",
+                            onAction = viewModel::requestVpnPermission,
+                        )
+                    }
+
                     if (!ui.enabled) {
                         InlineBanner(
                             title = "The firewall is off",
@@ -187,6 +212,15 @@ fun AppFirewallDetailScreen(
                             message = "Android doesn't allow internet rules for this system app.",
                             tone = BannerTone.WARNING,
                             icon = MutoIcons.Warning,
+                        )
+                    }
+
+                    if (app.sharedWithOthers && app.canBeControlled) {
+                        InlineBanner(
+                            title = "Shared app identity",
+                            message = "Apps that share this identity are blocked together.",
+                            tone = BannerTone.INFO,
+                            icon = MutoIcons.Apps,
                         )
                     }
 

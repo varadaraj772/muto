@@ -8,6 +8,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.varadaraj772.muto.core.AppContainer
 import io.github.varadaraj772.muto.modules.firewall.domain.EngineConnection
 import io.github.varadaraj772.muto.modules.firewall.domain.FirewallCapability
+import io.github.varadaraj772.muto.modules.firewall.domain.FirewallEngineType
+import io.github.varadaraj772.muto.modules.firewall.domain.LocalVpnState
 import io.github.varadaraj772.muto.modules.firewall.shizuku.ShizukuInfo
 import io.github.varadaraj772.muto.modules.sound.SoundSnapshot
 import kotlinx.coroutines.flow.SharingStarted
@@ -23,6 +25,9 @@ data class HubUiState(
     val firewallRestoring: Boolean = false,
     val firewallConnection: EngineConnection = EngineConnection.IDLE,
     val firewallCapability: FirewallCapability = FirewallCapability.Unknown,
+    val engine: FirewallEngineType = FirewallEngineType.LOCAL_VPN,
+    val vpn: LocalVpnState = LocalVpnState(),
+    val vpnNeedsPermission: Boolean = false,
     val sound: SoundSnapshot = SoundSnapshot(),
 )
 
@@ -44,6 +49,9 @@ class HubViewModel(container: AppContainer) : ViewModel() {
             firewallRestoring = firewallState.restoring,
             firewallConnection = firewallState.connection,
             firewallCapability = firewallState.capability,
+            engine = firewallState.engine,
+            vpn = firewallState.vpn,
+            vpnNeedsPermission = firewallState.vpnNeedsPermission,
             sound = soundState,
         )
     }.stateIn(
@@ -54,10 +62,13 @@ class HubViewModel(container: AppContainer) : ViewModel() {
 
     init {
         viewModelScope.launch {
+            firewall.reconcileVpnIfSelected()
+        }
+        viewModelScope.launch {
             shizuku.state.collect { info ->
-                if (info.ready) {
+                if (info.ready && firewall.state.value.engine == FirewallEngineType.SHIZUKU) {
                     firewall.prepare(probeNow = false)
-                } else {
+                } else if (!info.ready) {
                     sound.refresh()
                 }
             }
