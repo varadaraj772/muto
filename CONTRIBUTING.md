@@ -37,7 +37,21 @@ Thank you for your interest in contributing to Muto! Muto is an Android-only ope
 * Follow standard Android Kotlin Style Guides.
 * Do not submit compiled artifacts (`.apk`, `.aar`, `.class`), IDE settings (`.idea/workspace.xml`), or `local.properties`.
 
-### 3. Testing Changes
+### 3. Icons
+
+Muto uses only the official **Material Symbols Rounded** collection
+(<https://fonts.google.com/icons>).
+
+* Add or refresh assets with `python3 scripts/fetch_icons.py`. The script downloads
+  the official SVG and converts it to a VectorDrawable; never hand-author icon paths.
+* Register every icon in `core/ui/icons/MutoIcons.kt` with a name that describes its
+  purpose in the UI. Screens must reference `MutoIcons`, not `R.drawable` directly.
+* Do not use emoji, Unicode glyphs, or text symbols as icons, and do not add a
+  multi-hundred-icon dependency for a handful of glyphs.
+* Launcher artwork is the official Material Symbols Rounded "shield" glyph on the
+  Muto brand color.
+
+### 4. Testing Changes
 Before opening a pull request:
 1. Verify clean compilation:
    ```bash
@@ -52,7 +66,7 @@ Before opening a pull request:
    * Device restart (`adb shell am broadcast -a android.intent.action.BOOT_COMPLETED`).
    * Transitioning across all 6 scenarios in physical sequence.
 
-### 4. Submitting a Pull Request
+### 5. Submitting a Pull Request
 1. Commit with clear, descriptive messages:
    ```bash
    git commit -m "fix(detector): increase motion threshold to eliminate desk jitter"

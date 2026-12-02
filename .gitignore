@@ -13,3 +13,11 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Agent tooling installed into the project (not app code)
+/.agents/
+/skills-lock.json
+
+# Local Android Studio state
+/.idea/vcs.xml
+/.idea/deploymentTargetSelector.xml
