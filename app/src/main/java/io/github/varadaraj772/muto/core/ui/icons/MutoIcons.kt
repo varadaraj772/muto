@@ -45,6 +45,13 @@ object MutoIcons {
     val Play = R.drawable.ic_play_arrow
     val SourceCode = R.drawable.ic_code
 
+    // Ringer modes and placement
+    val Silent = R.drawable.ic_volume_off
+    val Vibrate = R.drawable.ic_vibration
+    val Table = R.drawable.ic_table_restaurant
+    val Hand = R.drawable.ic_back_hand
+    val Pocket = R.drawable.ic_shopping_bag
+
     // Status and feedback
     val Info = R.drawable.ic_info
     val Warning = R.drawable.ic_warning
@@ -60,6 +67,8 @@ object MutoIcons {
     val Help = R.drawable.ic_help
     val DynamicColor = R.drawable.ic_palette
     val Sensors = R.drawable.ic_sensors
+    val Diagnostics = R.drawable.ic_bug_report
+    val Support = R.drawable.ic_local_cafe
 
     // Guided setup
     val Install = R.drawable.ic_download

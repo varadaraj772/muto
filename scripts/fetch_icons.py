@@ -51,6 +51,13 @@ ICONS = {
     "notifications": "notifications",
     "battery_saver": "battery_saver",
     "sensors": "sensors",
+    "volume_off": "volume_off",
+    "vibration": "vibration",
+    "table_restaurant": "table_restaurant",
+    "back_hand": "back_hand",
+    "shopping_bag": "shopping_bag",
+    "local_cafe": "local_cafe",
+    "bug_report": "bug_report",
     # Settings / privileged access
     "key": "key",
     "vpn_lock": "vpn_lock",

@@ -234,23 +234,32 @@ fun SettingsScreen(
                 SettingsGroup {
                     SettingsRow(
                         index = 0,
-                        count = 3,
+                        count = 4,
                         icon = MutoIcons.Info,
                         title = "Version",
-                        supporting = "Muto 2.0 · Local-only, no accounts.",
+                        supporting = "Muto ${io.github.varadaraj772.muto.BuildConfig.VERSION_NAME} " +
+                            "· Local-only, no accounts.",
                         onClick = null,
                     )
                     SettingsRow(
                         index = 1,
-                        count = 3,
+                        count = 4,
+                        icon = MutoIcons.Support,
+                        title = "Support Muto",
+                        supporting = "Optional. Buy me a coffee if Muto is useful.",
+                        onClick = { openUrl(context, BUY_ME_A_COFFEE_URL) },
+                    )
+                    SettingsRow(
+                        index = 2,
+                        count = 4,
                         icon = MutoIcons.Help,
                         title = "Shizuku help",
                         supporting = "How to start Shizuku and grant access.",
                         onClick = { openUrl(context, "https://shizuku.rikka.app/guide/setup/") },
                     )
                     SettingsRow(
-                        index = 2,
-                        count = 3,
+                        index = 3,
+                        count = 4,
                         icon = MutoIcons.SourceCode,
                         title = "Source code",
                         supporting = "github.com/varadaraj772/muto",
@@ -382,3 +391,5 @@ private fun openUrl(context: Context, url: String) {
         )
     }
 }
+
+private const val BUY_ME_A_COFFEE_URL = "https://buymeacoffee.com/varadaraj2f"
