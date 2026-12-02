@@ -144,7 +144,7 @@ class ShizukuManager(context: Context) {
         if (runCatching { appContext.startActivity(market) }.isSuccess) return true
         return runCatching {
             appContext.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(DOWNLOAD_URL))
+                Intent(Intent.ACTION_VIEW, Uri.parse(PLAY_STORE_URL))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
             true
@@ -171,6 +171,8 @@ class ShizukuManager(context: Context) {
     companion object {
         const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
         const val DOWNLOAD_URL = "https://shizuku.rikka.app/download/"
+        const val PLAY_STORE_URL =
+            "https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api"
         private const val REQUEST_CODE = 7411
         private const val TAG = "MutoShizuku"
     }

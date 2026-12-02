@@ -175,7 +175,7 @@ fun AppFirewallDetailScreen(
                     if (!ui.enabled) {
                         InlineBanner(
                             title = "The firewall is off",
-                            message = "Your choice is saved. Turn the firewall on to apply it.",
+                            message = "Your choice will apply when the firewall is on.",
                             tone = BannerTone.NEUTRAL,
                             icon = MutoIcons.Info,
                         )
@@ -184,8 +184,7 @@ fun AppFirewallDetailScreen(
                     if (!app.canBeControlled) {
                         InlineBanner(
                             title = "Android can't apply this rule",
-                            message = "This system app runs with a protected identity, so " +
-                                "per-app internet rules are not available for it.",
+                            message = "Android doesn't allow internet rules for this system app.",
                             tone = BannerTone.WARNING,
                             icon = MutoIcons.Warning,
                         )
@@ -247,13 +246,13 @@ private fun StatusCard(
     }
     val supporting = when {
         applied == AppliedState.BLOCKED ->
-            "Muto is stopping this app from using Wi-Fi and mobile data."
+            "No Wi-Fi or mobile data for this app."
         applied == AppliedState.ALLOWED ->
-            "This app can use the internet normally."
+            "This app can use the internet."
         applied == AppliedState.FAILED ->
-            "Android didn't confirm the change, so nothing is reported as applied."
+            "Android didn't confirm the change. Nothing was applied."
         desiredBlocked && !enabled ->
-            "Turn the firewall on and Muto will block this app."
+            "Turn the firewall on to block this app."
         applied == AppliedState.PENDING ->
             "Saved. Muto is applying this change."
         else ->

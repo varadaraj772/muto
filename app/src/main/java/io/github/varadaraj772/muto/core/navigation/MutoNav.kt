@@ -51,7 +51,7 @@ import io.github.varadaraj772.muto.core.ui.components.LocalRootBottomBar
 import io.github.varadaraj772.muto.home.HomeScreen
 import io.github.varadaraj772.muto.modules.firewall.ui.AppFirewallDetailScreen
 import io.github.varadaraj772.muto.modules.firewall.ui.FirewallScreen
-import io.github.varadaraj772.muto.modules.firewall.ui.FirewallSetupScreen
+import io.github.varadaraj772.muto.modules.firewall.setup.SetupWizardScreen
 import io.github.varadaraj772.muto.modules.sound.ui.SoundScreen
 import io.github.varadaraj772.muto.settings.SettingsScreen
 import io.github.varadaraj772.muto.tools.ToolsScreen
@@ -169,17 +169,26 @@ fun MutoRoot(container: AppContainer) {
                             FirewallScreen(
                                 container = container,
                                 onBack = { navController.popBackStack() },
-                                onOpenSetup = { navController.navigate(MutoRoutes.FIREWALL_SETUP) },
+                                onOpenSetup = {
+                                    navController.navigate(MutoRoutes.FIREWALL_SETUP) {
+                                        launchSingleTop = true
+                                    }
+                                },
                                 onOpenApp = { packageName ->
                                     navController.navigate(MutoRoutes.appDetail(packageName))
                                 },
                             )
                         }
                         composable(MutoRoutes.FIREWALL_SETUP) {
-                            FirewallSetupScreen(
+                            SetupWizardScreen(
                                 container = container,
-                                onBack = { navController.popBackStack() },
-                                onDone = { navController.popBackStack() },
+                                onClose = { navController.popBackStack() },
+                                onOpenFirewall = {
+                                    navController.popBackStack()
+                                    navController.navigate(MutoRoutes.FIREWALL) {
+                                        launchSingleTop = true
+                                    }
+                                },
                             )
                         }
                         composable(

@@ -35,7 +35,6 @@ ICONS = {
     # App firewall
     "search": "search",
     "search_off": "search_off",
-    "sort": "sort",
     "wifi_off": "wifi_off",
     "refresh": "refresh",
     "sync_problem": "sync_problem",
@@ -57,6 +56,12 @@ ICONS = {
     "help": "help",
     "palette": "palette",
     "code": "code",
+    # Setup wizard
+    "download": "download",
+    "developer_mode": "developer_mode",
+    "wifi_tethering": "wifi_tethering",
+    "link": "link",
+    "play_circle": "play_circle",
 }
 
 BASE = "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/{name}/default/24px.svg"

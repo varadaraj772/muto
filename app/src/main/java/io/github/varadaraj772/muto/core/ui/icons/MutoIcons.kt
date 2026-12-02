@@ -59,4 +59,11 @@ object MutoIcons {
     val Help = R.drawable.ic_help
     val DynamicColor = R.drawable.ic_palette
     val Sensors = R.drawable.ic_sensors
+
+    // Guided setup
+    val Install = R.drawable.ic_download
+    val DeveloperOptions = R.drawable.ic_developer_mode
+    val WirelessDebugging = R.drawable.ic_wifi_tethering
+    val Pair = R.drawable.ic_link
+    val Start = R.drawable.ic_play_circle
 }

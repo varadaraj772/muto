@@ -318,7 +318,7 @@ fun FirewallScreen(
 
             item {
                 Text(
-                    text = "Only the apps you block are affected. Rules are re-applied after a restart.",
+                    text = "Only the apps you choose are affected.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.outline,
                     modifier = Modifier.padding(top = 8.dp),
@@ -354,9 +354,9 @@ private fun FirewallMasterCard(
         checkingSupport -> "Verifying that this Android build can apply internet rules."
         !ui.capability.supported ->
             ui.capability.detail ?: "This Android build can't verify firewall changes."
-        ui.restoring -> "Android clears firewall rules on restart. Muto is putting yours back."
+        ui.restoring -> "Restoring your saved rules…"
         ui.enabled -> "${ui.blockedCount} app${if (ui.blockedCount == 1) "" else "s"} blocked from the internet."
-        else -> "Choose which apps can reach the internet."
+        else -> "Choose which apps can go online."
     }
     val needsSetup = !ui.shizuku.ready || (!ui.capability.supported && !checkingSupport)
     val canToggle = ui.shizuku.ready && ui.capability.supported && !ui.busy && !ui.restoring
@@ -432,13 +432,15 @@ private fun FirewallMasterCard(
                     },
                 )
             }
-            if (needsSetup) {
+            if (checkingSupport) {
+                TextButton(onClick = onRetry) { Text("Check again") }
+            } else if (needsSetup) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     androidx.compose.material3.Button(
                         onClick = onOpenSetup,
                         shapes = androidx.compose.material3.ButtonDefaults.shapes(),
                     ) {
-                        Text("Set up Shizuku")
+                        Text(if (ui.shizuku.installed || ui.shizuku.running) "Continue setup" else "Set up Shizuku")
                     }
                     if (ui.shizuku.ready) {
                         TextButton(onClick = onRetry) { Text("Check again") }

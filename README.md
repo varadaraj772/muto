@@ -44,16 +44,18 @@ the normal app process never executes shell commands.
 
 ### Manual Shizuku setup
 
-1. Install and open Shizuku.
-2. Start Shizuku with wireless debugging (Android 11+) or root.
-3. In Muto: **Tools → App Firewall → Set up Shizuku**.
-4. Allow Muto when Shizuku asks.
-5. Return to Muto and let it check device support, then turn the firewall on.
+1. Open **Tools → App Firewall → Set up Shizuku**.
+2. Follow the wizard: install Shizuku from the Play Store, enable Developer options, turn on
+   Wireless debugging, pair, start Shizuku, and allow Muto.
+3. Let Muto check device support, then turn the firewall on.
+
+The wizard skips steps that are already complete and resumes at the first unfinished step. After a
+reboot, open setup again to reconnect; pairing is not repeated if Shizuku has connected before.
 
 Shizuku must be started again after a reboot on non-rooted devices. Muto re-applies saved rules as
 soon as Shizuku is available again.
 
-### Safety and limitations
+### Safety
 
 - The OEM deny chain is shared system functionality. Muto only changes packages it manages and
   records whether it was the one that enabled the chain. If another tool enabled it first, Muto
@@ -61,11 +63,28 @@ soon as Shizuku is available again.
 - Protected system apps (app ID below 10000) cannot receive per-app firewall rules. Muto disables
   their controls and explains why.
 - Apps that share a UID are affected together.
-- Android clears firewall rules on reboot. Muto restores them when Shizuku reconnects.
 - Deny bits for an app uninstalled while the firewall is on may remain attached to the old UID
   until the next reboot; Muto removes the saved rule and reports the limitation.
 - Turning the firewall off requires Shizuku. Muto refuses to claim access was restored while it
   cannot reach the service.
+
+### Known limitations
+
+- Developer Options and Wireless Debugging detection may vary across Android versions and
+  manufacturers. Muto provides manual confirmation when reliable detection isn't available.
+- Android does not provide a universal public intent to open the Wireless Debugging screen. Muto
+  opens Developer Options and provides a short guide.
+- Android 10 and older do not support Wireless Debugging. Muto provides an alternative
+  computer-based Shizuku activation guide.
+- Shizuku's running and permission states can be queried through its official API, but these do
+  not guarantee that pairing is still valid or that the service will remain connected.
+- Shizuku may disconnect after reboot, Wi-Fi changes or manufacturer-specific background
+  restrictions. Users may need to restart it.
+- Firewall functionality depends on the Android connectivity implementation exposing the required
+  commands and permissions. Availability varies by Android version, OEM and system build.
+- There is no guaranteed universal fallback for devices without the required firewall
+  functionality. Unsupported devices receive a clear explanation instead.
+- Firewall rules may be cleared on reboot and must be reapplied after Shizuku reconnects.
 
 ## Sound
 

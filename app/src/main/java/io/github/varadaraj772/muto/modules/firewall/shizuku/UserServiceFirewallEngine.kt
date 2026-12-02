@@ -264,15 +264,15 @@ class UserServiceFirewallEngine(
 
     private fun capabilityDetail(failure: OpResult.Failure): String = when (failure.kind) {
         FailureKind.UNSUPPORTED_DEVICE ->
-            "This Android build does not expose the firewall commands Muto needs."
+            "This Android build doesn't support the firewall."
         FailureKind.PERMISSION_DENIED ->
-            "Shizuku is running, but it did not allow the firewall command."
+            "Shizuku didn't allow the firewall request."
         FailureKind.SHIZUKU_NOT_RUNNING ->
-            "Shizuku is not running."
+            "Shizuku isn't running."
         FailureKind.TIMEOUT ->
-            "The privileged service did not respond in time."
+            "Shizuku didn't respond. Try again."
         else ->
-            "Muto could not verify firewall changes on this device. ${failure.detail.orEmpty()}".trim()
+            "Muto couldn't verify firewall changes on this device."
     }
 
     companion object {

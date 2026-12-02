@@ -3,6 +3,7 @@ package io.github.varadaraj772.muto.core
 import android.content.Context
 import io.github.varadaraj772.muto.core.settings.SettingsRepository
 import io.github.varadaraj772.muto.modules.firewall.data.DataStoreFirewallStore
+import io.github.varadaraj772.muto.modules.firewall.data.DataStoreSetupStore
 import io.github.varadaraj772.muto.modules.firewall.data.InstalledAppsRepository
 import io.github.varadaraj772.muto.modules.firewall.domain.FirewallRepository
 import io.github.varadaraj772.muto.modules.firewall.shizuku.ShizukuManager
@@ -27,6 +28,7 @@ class AppContainer(context: Context) {
     val settingsRepository = SettingsRepository(appContext)
     val shizukuManager = ShizukuManager(appContext)
     val installedApps = InstalledAppsRepository(appContext)
+    val setupStore = DataStoreSetupStore(appContext)
     val soundRepository = SoundRepository(appContext)
 
     private val firewallEngine = UserServiceFirewallEngine(appContext)
@@ -46,6 +48,7 @@ class AppContainer(context: Context) {
                 .distinctUntilChanged()
                 .collect { ready ->
                     if (ready) {
+                        setupStore.update { it.copy(hasEverConnected = true) }
                         firewallRepository.prepare(probeNow = false)
                     } else {
                         firewallEngine.disconnect()
