@@ -1,21 +1,10 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Keep the Shizuku UserService entry point: Shizuku instantiates it by class name
+# from the APK, outside of the normal app process.
+-keep class io.github.varadaraj772.muto.modules.firewall.shizuku.FirewallUserService { *; }
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
-
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# AIDL Stubs and the Shizuku API are loaded through reflection in places.
+-keep class io.github.varadaraj772.muto.modules.firewall.shizuku.IFirewallService { *; }
+-keep class io.github.varadaraj772.muto.modules.firewall.shizuku.IFirewallService$Stub { *; }
+-keep class dev.rikka.shizuku.** { *; }
+-keep class moe.shizuku.** { *; }
+-dontwarn dev.rikka.shizuku.**

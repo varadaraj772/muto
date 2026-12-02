@@ -1,93 +1,139 @@
-# Muto 🔕
+# Muto
 
-> **Automated, context-aware ringer modes for Android based on device placement and screen state.**
+Muto is an open-source Android utility hub built with Kotlin and Jetpack Compose. It brings
+device-level tools together in one app with a Google Material 3 Expressive interface: adaptive
+navigation, light and dark themes, dynamic color, and real system functionality instead of
+placeholder switches.
 
-Muto is an open-source, ultra-lightweight Android service written in Kotlin. It continuously evaluates device telemetry (accelerometer, proximity sensor, screen power states) to switch your phone between **Silent**, **Vibrate**, and **Ring** modes depending on where your phone is physically located.
+## Modules
 
-No cloud sync, no tracking, zero third-party dependencies, and minimal APK footprint.
+| Module | Status | What it does |
+|:--|:--|:--|
+| **App Firewall** | Available | Blocks internet access per app through Shizuku. No root, no VPN. |
+| **Sound** | Available | Switches the ringer between silent, vibrate and ring based on placement and screen state. |
+| **Automation** | Planned | Device actions and routines. |
+| **Privacy** | Planned | Practical privacy controls. |
+| **Device** | Planned | Hardware, battery and network diagnostics. |
+| **Utilities** | Planned | Small everyday tools. |
 
----
+Upcoming modules are labelled as such in the app and are intentionally not interactive.
 
-## 🎯 The Problem
+## App Firewall
 
-Modern phones blast audio alerts while you are actively holding them, stay silent while sitting in another room on a desk, or ring loudly inside bags during quiet meetings. Setting manual schedules or toggling Do Not Disturb repeatedly is cumbersome.
+The firewall uses Android's shared OEM deny firewall chain through
+[Shizuku](https://shizuku.rikka.app/). All privileged work runs in a Shizuku **UserService**;
+the normal app process never executes shell commands.
 
-Muto automates this by treating **Physical Placement + Screen State** as the source of truth.
+- Per-app internet blocking with clear **desired** and **applied** state.
+- Every mutation is read back and verified before it is reported as successful.
+- Commands are executed with an explicit argument list, never a concatenated shell string.
+- Package names are validated in both the app and the service.
+- Rules are stored in DataStore and reconciled with the system after a reboot or a Shizuku
+  restart.
+- Command availability is probed at runtime. Muto reports unsupported builds honestly instead of
+  pretending a rule was applied.
 
----
+### Requirements
 
-## ⚡ The 6 Context Scenarios
+- Android 8.0+ (minSdk 26) for Muto itself.
+- A build that exposes the `cmd connectivity set-chain3-enabled` and
+  `set-package-networking-enabled` commands. AOSP added these shell commands in Android 14 QPR2;
+  availability still varies by OEM. Muto checks at runtime and disables the feature when they are
+  missing.
+- [Shizuku](https://shizuku.rikka.app/download/) running with ADB (wireless debugging) or root.
 
-Muto categorizes phone states into a 6-scenario matrix. You can independently assign **Silent**, **Vibrate**, or **Ring** to each:
+### Manual Shizuku setup
 
-| # | Placement | Screen State | Real-World Context | Default Behavior |
-|:---:|:---|:---:|:---|:---:|
-| **1** | **On Table** | **Screen OFF** | Phone resting flat on a desk, locked and unattended. | **Ring** (hear alerts from across the room) |
-| **2** | **On Table** | **Screen ON** | Resting flat on a table with screen awake (AOD, watching videos). | **Vibrate** |
-| **3** | **In Hand** | **Screen OFF** | Carrying the phone by your side while walking or holding it locked. | **Vibrate** |
-| **4** | **In Hand** | **Screen ON** | Actively typing, browsing, or gaming on the device. | **Silent** (no jarring speaker blasts in your face) |
-| **5** | **In Pocket** | **Screen OFF** | Tucked inside pants pocket, jacket, or closed backpack. | **Ring** |
-| **6** | **In Pocket** | **Screen ON** | Inside pocket with accidental touch / pocket wake. | **Silent** |
+1. Install and open Shizuku.
+2. Start Shizuku with wireless debugging (Android 11+) or root.
+3. In Muto: **Tools → App Firewall → Set up Shizuku**.
+4. Allow Muto when Shizuku asks.
+5. Return to Muto and let it check device support, then turn the firewall on.
 
----
+Shizuku must be started again after a reboot on non-rooted devices. Muto re-applies saved rules as
+soon as Shizuku is available again.
 
-## 🛠 How It Works
+### Safety and limitations
 
-* **Gravity & Tilt Vectoring:** Low-pass filter ($a = 0.8$) isolates gravitational acceleration from transient shakes. Uses angular tilt hysteresis ($< 14^\circ$ to enter flat, $> 22^\circ$ to exit) to differentiate tables from hands.
-* **Proximity Guard:** Proximity sensor checks for covered states (`NEAR` vs `FAR`).
-* **Display Telemetry:** Dynamically detects hardware screen states (`PowerManager.isInteractive`).
-* **Noise-Debounce Engine:** Sensor state changes are debounced (400ms) to ignore sudden walking jerks and table vibrations while remaining responsive.
-* **Native Audio Control:** Adjusts system ringer states directly via `AudioManager` without altering complex Do Not Disturb (DND) filter policies.
+- The OEM deny chain is shared system functionality. Muto only changes packages it manages and
+  records whether it was the one that enabled the chain. If another tool enabled it first, Muto
+  leaves it enabled when the firewall is turned off.
+- Protected system apps (app ID below 10000) cannot receive per-app firewall rules. Muto disables
+  their controls and explains why.
+- Apps that share a UID are affected together.
+- Android clears firewall rules on reboot. Muto restores them when Shizuku reconnects.
+- Deny bits for an app uninstalled while the firewall is on may remain attached to the old UID
+  until the next reboot; Muto removes the saved rule and reports the limitation.
+- Turning the firewall off requires Shizuku. Muto refuses to claim access was restored while it
+  cannot reach the service.
 
----
+## Sound
 
-## 📱 Permissions Required
+Muto's original context-aware ringer automation is preserved. Accelerometer, proximity and screen
+state feed a debounced scenario matrix; each of the six scenarios can independently be set to
+silent, vibrate or ring. The one-hour pause preference now actually pauses ringer changes, and all
+existing preferences, the foreground service, boot receiver and notification behaviour are kept.
 
-| Permission | Why It's Needed |
-|:---|:---|
-| `ACCESS_NOTIFICATION_POLICY` | Required by Android to toggle system ringer modes (`SILENT`, `VIBRATE`, `NORMAL`). |
-| `MODIFY_AUDIO_SETTINGS` | Adjusts notification and ringer audio stream volume levels. |
-| `FOREGROUND_SERVICE` & `FOREGROUND_SERVICE_SPECIAL_USE` | Keeps sensor monitoring persistent across app switches on Android 14+ (API 34+). |
-| `RECEIVE_BOOT_COMPLETED` | Restores your configured service automatically when the phone reboots. |
-| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Prevents Android's Doze mode from killing sensor monitoring. |
+## Design
 
-> **Note on OEM Devices (Xiaomi, Realme, Oppo, Vivo, OnePlus, Samsung):**  
-> Aggressive OEM battery killers can freeze background services. Ensure Muto is set to **"No restrictions" / "Unrestricted"** in Battery Settings and has **Auto-start** enabled.
+- Material 3 Expressive via `MaterialExpressiveTheme` and expressive motion springs.
+- `ShortNavigationBar` on compact windows, `WideNavigationRail` on larger screens.
+- Brand palette with dynamic color on Android 12+.
+- Edge-to-edge layout with correct system-bar contrast.
+- All interface icons are genuine **Material Symbols Rounded** assets registered centrally in
+  `core/ui/icons/MutoIcons.kt`. Regenerate or add assets with
+  `python3 scripts/fetch_icons.py`; never hand-draw icon paths.
 
----
+## Build
 
-## 🚀 Building from Source
+Requirements: JDK 17+, Android SDK with platform 37.1 (compileSdk), Android SDK 36 target.
 
-### Prerequisites
-* Android Studio Ladybug / Meerkat or later
-* Android SDK 35 (Target SDK 35, Min SDK 26)
-* JDK 17+
+```bash
+./gradlew assembleDebug
+./gradlew testDebugUnitTest
+./gradlew lintDebug
+```
 
-### Steps
+Key versions are pinned in `gradle/libs.versions.toml`: AGP 9.2.1, Kotlin 2.2.10 (built-in Kotlin),
+Compose BOM 2026.09.00, Material 3 1.5.0, Shizuku API 13.1.5.
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/varadaraj772/muto.git
-   cd muto
-   ```
+## Permissions
 
-2. **Build the debug APK:**
-   ```bash
-   ./gradlew assembleDebug
-   ```
+| Permission | Why |
+|:--|:--|
+| `ACCESS_NOTIFICATION_POLICY` | Required to change the system ringer mode. |
+| `MODIFY_AUDIO_SETTINGS` | Ringer/notification audio control. |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` | Keeps sound automation alive on Android 14+. |
+| `POST_NOTIFICATIONS` | Ongoing status notification for the foreground service. |
+| `RECEIVE_BOOT_COMPLETED` | Restarts sound automation after a reboot. |
+| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Lets the user exempt Muto from aggressive battery limits. |
+| `QUERY_ALL_PACKAGES` | Core firewall functionality: every installed app must be listable. |
 
-3. **Install on connected device:**
-   ```bash
-   ./gradlew installDebug
-   ```
+Muto does **not** request the `INTERNET` permission. Firewall commands are executed by Shizuku,
+not by Muto itself.
 
-4. **Inspect real-time state logs:**
-   ```bash
-   adb logcat -s Muto
-   ```
+`QUERY_ALL_PACKAGES` is a sensitive permission for Google Play distribution. Muto uses it solely to
+enumerate installed applications for the per-app firewall and does not collect or transmit the
+list.
 
----
+## Project structure
 
-## 📄 License
+```text
+app/src/main/java/io/github/varadaraj772/muto/
+├── MainActivity.kt / MutoApp.kt
+├── core/            # app container, navigation, theme, icons, settings
+├── home/            # home dashboard
+├── tools/           # module catalogue
+├── settings/        # app and system settings
+└── modules/
+    ├── firewall/    # data, domain, Shizuku UserService client, Compose UI
+    └── sound/       # context detection, service, preferences, Compose UI
+app/src/main/aidl/  # the narrow privileged surface exposed to the UserService
+scripts/            # Material Symbols downloader
+```
 
-This project is licensed under the Apache License 2.0.
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
+
+Icons are Material Symbols Rounded, licensed under Apache 2.0 by Google.
