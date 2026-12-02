@@ -143,9 +143,9 @@ The `build debug APK`, `install debug APK`, `test debug unit tests`, `lint debug
 Muto does **not** request the `INTERNET` permission. Firewall commands are executed by Shizuku,
 not by Muto itself.
 
-`QUERY_ALL_PACKAGES` is a sensitive permission for Google Play distribution. Muto uses it solely to
-enumerate installed applications for the per-app firewall and does not collect or transmit the
-list.
+`QUERY_ALL_PACKAGES` is a sensitive permission if Muto is ever distributed through Google Play.
+Muto uses it solely to enumerate installed applications for the per-app firewall and does not
+collect or transmit the list.
 
 ## Project structure
 
