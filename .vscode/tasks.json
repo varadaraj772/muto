@@ -1,0 +1,165 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build debug APK",
+      "type": "shell",
+      "command": "${workspaceFolder}/gradlew",
+      "args": [
+        "assembleDebug"
+      ],
+      "windows": {
+        "command": "${workspaceFolder}\\gradlew.bat"
+      },
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "focus": false,
+        "panel": "shared",
+        "showReuseMessage": false,
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "install debug APK",
+      "type": "shell",
+      "command": "${workspaceFolder}/gradlew",
+      "args": [
+        "installDebug"
+      ],
+      "windows": {
+        "command": "${workspaceFolder}\\gradlew.bat"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "test debug unit tests",
+      "type": "shell",
+      "command": "${workspaceFolder}/gradlew",
+      "args": [
+        "testDebugUnitTest"
+      ],
+      "windows": {
+        "command": "${workspaceFolder}\\gradlew.bat"
+      },
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "lint debug",
+      "type": "shell",
+      "command": "${workspaceFolder}/gradlew",
+      "args": [
+        "lintDebug"
+      ],
+      "windows": {
+        "command": "${workspaceFolder}\\gradlew.bat"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "launch Muto (adb)",
+      "type": "shell",
+      "command": "adb",
+      "args": [
+        "shell",
+        "am",
+        "start",
+        "-n",
+        "io.github.varadaraj772.muto/.MainActivity"
+      ],
+      "dependsOn": [
+        "install debug APK"
+      ],
+      "dependsOrder": "sequence",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "stop Muto (adb)",
+      "type": "shell",
+      "command": "adb",
+      "args": [
+        "shell",
+        "am",
+        "force-stop",
+        "io.github.varadaraj772.muto"
+      ],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "show connected devices",
+      "type": "shell",
+      "command": "adb",
+      "args": [
+        "devices",
+        "-l"
+      ],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "prepare Muto debug",
+      "dependsOn": [
+        "build debug APK",
+        "stop Muto (adb)"
+      ],
+      "dependsOrder": "sequence",
+      "problemMatcher": []
+    },
+    {
+      "label": "show Muto logs",
+      "type": "shell",
+      "command": "adb",
+      "args": [
+        "logcat",
+        "-d",
+        "-t",
+        "500",
+        "-v",
+        "time",
+        "-s",
+        "AndroidRuntime:E",
+        "Muto:V",
+        "MutoFirewall:V",
+        "MutoShizuku:V",
+        "MutoApps:V"
+      ],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    }
+  ]
+}

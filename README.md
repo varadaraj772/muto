@@ -116,6 +116,18 @@ Requirements: JDK 17+, Android SDK with platform 37.1 (compileSdk), Android SDK 
 Key versions are pinned in `gradle/libs.versions.toml`: AGP 9.2.1, Kotlin 2.2.10 (built-in Kotlin),
 Compose BOM 2026.09.00, Material 3 1.5.0, Shizuku API 13.1.5.
 
+### Run from VS Code
+
+The repository includes `.vscode/launch.json` and `.vscode/tasks.json` for the
+[Android for VS Code](https://marketplace.visualstudio.com/items?itemName=adelphes.android-dev-ext)
+extension. Install it, connect a device with USB debugging enabled, then choose **Muto (debug)**
+from Run and Debug. The pre-launch task builds `assembleDebug` and force-stops the app; the
+extension then installs and launches `.MainActivity`.
+
+The `build debug APK`, `install debug APK`, `test debug unit tests`, `lint debug`,
+`launch Muto (adb)` and `show Muto logs` tasks are available from **Terminal → Run Task**.
+`launch Muto (adb)` is a debugger-free fallback that installs and starts the app.
+
 ## Permissions
 
 | Permission | Why |
